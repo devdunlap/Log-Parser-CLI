@@ -5,6 +5,8 @@ fail until parse_logback is implemented, and they define "done" for it.
 The other formats' edge cases are named and skipped until their turn.
 """
 
+from datetime import datetime
+
 import pytest
 
 from logparse.parsers import parse_apache, parse_json_lines, parse_logback, parse_syslog
@@ -122,7 +124,6 @@ def test_logback_accepts_line_iterators_and_preserves_continuation_indentation()
     assert parse_logback([]).total_lines == 0
 
 
-@pytest.mark.skip(reason="Week 1: syslog parser (edge cases: no year, padded day)")
 def test_syslog_parses_line_without_year():
     outcome = parse_syslog(
         ["Nov 21 14:02:11 workstation sshd[1234]: Accepted password for andrew"],
@@ -130,7 +131,74 @@ def test_syslog_parses_line_without_year():
     )
     (record,) = outcome.records
     assert record.timestamp == "2026-11-21T14:02:11"
-    assert record.source == "workstation sshd"
+    assert record.level == "UNKNOWN"
+    assert record.source == "workstation/sshd"
+    assert record.message == "Accepted password for andrew"
+    assert record.extra == {"host": "workstation", "process": "sshd", "pid": 1234}
+
+
+def test_syslog_space_padded_day():
+    (record,) = parse_syslog(
+        ["Nov  3 09:15:00 workstation systemd[1]: Started Daily apt download"],
+        year=2026,
+    ).records
+    assert record.timestamp == "2026-11-03T09:15:00"
+
+
+def test_syslog_process_without_pid():
+    (record,) = parse_syslog(
+        ["Nov  9 07:30:04 workstation dhclient: bound to 192.168.1.20"], year=2026
+    ).records
+    assert record.extra["process"] == "dhclient"
+    assert record.extra["pid"] is None
+    assert record.message == "bound to 192.168.1.20"
+
+
+def test_syslog_message_with_colons_stays_intact():
+    lines = [
+        "Nov 21 14:02:13 workstation sshd[1234]: "
+        "pam_unix(sshd:session): session opened for user andrew",
+        "Nov 21 14:05:01 workstation app[987]: "
+        "ERROR upstream https://billing.internal:8443/charge: connection refused",
+    ]
+    first, second = parse_syslog(lines, year=2026).records
+    assert first.message == "pam_unix(sshd:session): session opened for user andrew"
+    assert second.message == (
+        "ERROR upstream https://billing.internal:8443/charge: connection refused"
+    )
+
+
+def test_syslog_non_matching_line_is_rejected_and_counted():
+    lines = [
+        "Nov 21 14:02:11 workstation sshd[1234]: ok",
+        "--- last message repeated 3 times ---",
+        "Nov 21 14:02:12 workstation sshd[1234]: ok again",
+    ]
+    outcome = parse_syslog(lines, year=2026)
+    assert outcome.total_lines == 3
+    assert len(outcome.records) == 2
+    assert len(outcome.rejects) == 1
+    assert outcome.rejects[0].line_number == 2
+    assert outcome.rejects[0].raw == lines[1]
+    assert outcome.rejects[0].reason
+
+
+def test_syslog_impossible_date_is_rejected_not_raised():
+    outcome = parse_syslog(["Feb 30 10:00:00 host app[1]: nope"], year=2026)
+    assert outcome.records == []
+    assert outcome.rejects[0].reason == "Invalid syslog timestamp"
+
+
+def test_syslog_december_line_read_in_january_gets_previous_year():
+    lines = [
+        "Dec 31 23:59:58 host app[1]: before midnight",
+        "Jan  1 00:00:01 host app[1]: after midnight",
+    ]
+    before, after = parse_syslog(
+        lines, year=2027, now=datetime(2027, 1, 1, 10, 0, 0)
+    ).records
+    assert before.timestamp == "2026-12-31T23:59:58"
+    assert after.timestamp == "2027-01-01T00:00:01"
 
 
 @pytest.mark.skip(reason="Week 1: apache parser (edge cases: '-' bytes/referrer, quoted UA with spaces)")

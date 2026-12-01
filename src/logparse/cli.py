@@ -8,7 +8,7 @@ Examples:
 
 import argparse
 import sys
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 from . import dedupe as dedupe_mod
@@ -21,7 +21,8 @@ def _cmd_parse(args: argparse.Namespace) -> int:
 
     parser_fn = parsers.PARSERS[args.format]
     if args.format == "syslog":
-        outcome = parser_fn(lines, year=date.today().year)
+        now = datetime.now()
+        outcome = parser_fn(lines, year=now.year, now=now)
     else:
         outcome = parser_fn(lines)
 

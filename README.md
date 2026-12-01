@@ -31,6 +31,15 @@ pytest            # test suite
 logparse parse samples/app.log --format logback --out parsed.jsonl --rejects rejects.txt
 ```
 
+## Supported formats
+
+| Format | Flag | Status |
+| --- | --- | --- |
+| Logback/Java | `--format logback` | supported |
+| Syslog | `--format syslog` | supported |
+| Apache access | `--format apache` | not yet |
+| JSON-ish | `--format json` | not yet |
+
 One example per format:
 
 ```bash
@@ -61,14 +70,28 @@ and where the model got things wrong are documented in
 - No database load - loading this output into Postgres is Project 2
   (Ops Data API), and the record shape here is that project's first
   table by design.
-- Syslog timestamps carry no year; the current year is assumed.
+- Syslog timestamps carry no year; the parser assumes the current year, and
+  moves a line to the previous year if that would put it more than a day in
+  the future (so a Dec 31 line read on Jan 1 is dated correctly). Logs more
+  than a year old are still misdated, and Feb 29 lines are rejected when the
+  assumed year is not a leap year.
+- Classic syslog has no severity, so syslog records get `level` = `UNKNOWN`.
 
 ## Status
 
-The logback parser is implemented. It accepts optional MDC bracket groups
+The logback and syslog parsers are implemented.
+
+Logback accepts optional MDC bracket groups
 between the thread and logger, between the logger and `-`, or immediately
 after `-` when it contains an ID. It copies
 `traceId`, `trace_id`, `correlationId`, and `correlation_id` into `extra`.
-Syslog + apache (week 1 evenings) and JSON-ish + dedupe (Weekend 2)
+
+Syslog is its own regex problem because the line has no year, the `[pid]`
+is optional, and single-digit days are space-padded (`Nov  3`). Records use
+`host/process` as `source` and keep `host`, `process`, and `pid` (`None` when
+absent) in `extra`. Lines that do not match are written to the rejects file
+and counted, never dropped.
+
+Apache (week 1 evenings) and JSON-ish + dedupe (Weekend 2)
 remain to be implemented.
 See CLAUDE.md for the build log.

@@ -1,6 +1,17 @@
+Nov  3 09:15:00 workstation kernel: [12345.678901] EXT4-fs (sda1): mounted filesystem with ordered data mode
+Nov  3 09:15:02 workstation systemd[1]: Started Daily apt download activities.
+Nov  3 09:15:07 workstation NetworkManager[812]: <info>  device (wlp2s0): state change: disconnected -> prepare
+Nov  3 09:20:41 workstation sudo: andrew : TTY=pts/0 ; PWD=/home/andrew ; USER=root ; COMMAND=/usr/bin/apt update
+Nov  9 07:30:00 workstation CRON[2210]: (root) CMD (run-parts /etc/cron.daily)
+Nov  9 07:30:04 workstation dhclient[640]: DHCPREQUEST for 192.168.1.20 on wlp2s0 to 192.168.1.1 port 67
+Nov  9 07:30:04 workstation dhclient: bound to 192.168.1.20 -- renewal in 1432 seconds.
 Nov 21 13:58:01 workstation systemd[1]: Started Daily apt download activities.
 Nov 21 14:02:11 workstation sshd[1234]: Accepted password for andrew from 192.168.1.20 port 51234 ssh2
 Nov 21 14:02:13 workstation sshd[1234]: pam_unix(sshd:session): session opened for user andrew
+Nov 21 14:03:40 workstation sshd[1301]: Failed password for invalid user admin from 203.0.113.42 port 40022 ssh2
+--- last message repeated 3 times ---
 Nov 21 14:04:52 workstation CRON[2210]: (root) CMD run-parts /etc/cron.hourly
-Nov  3 09:15:00 workstation kernel: [12345.678901] EXT4-fs (sda1): mounted filesystem with ordered data mode
 Nov 21 14:05:01 workstation app[987]: ERROR request 7f3a failed after 3 retries
+Nov 21 14:05:01 workstation app[987]: ERROR upstream https://billing.internal:8443/charge: connection refused
+Nov 21 14:06:12 workstation kernel: [13501.220011] usb 1-1: new high-speed USB device number 4 using xhci_hcd
+Nov 21 14:10:00 workstation systemd-logind[701]: Session 14 logged out. Waiting for processes to exit.

@@ -13,7 +13,7 @@ The remaining parser stubs have their contracts written out below.
 
 import re
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .records import LogRecord, ParseOutcome, Reject
 
@@ -29,11 +29,27 @@ LOGBACK_PATTERN = re.compile(
     r"(?P<message>.*)$"
 )
 
+SYSLOG_PATTERN = re.compile(
+    r"^(?P<month>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+"
+    r"(?P<day>\d{1,2})\s+(?P<time>\d{2}:\d{2}:\d{2})\s+"
+    r"(?P<host>\S+)\s+"
+    r"(?P<process>[^\s:\[]+)(?:\[(?P<pid>\d+)\])?:\s*"
+    r"(?P<message>.*)$"
+)
+
+_MONTHS = {
+    name: number
+    for number, name in enumerate(
+        "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), start=1
+    )
+}
+
+# Clock-skew tolerance before a "future" syslog timestamp is assumed to
+# belong to the previous year.
+_FUTURE_TOLERANCE = timedelta(days=1)
+
 # TODO(you): compile patterns for the remaining formats.
 #
-# logback:  timestamp, level, [thread], logger, message
-#           2026-11-21 14:02:11.403 ERROR [pool-2] com.example.App - msg
-# syslog:   month, day, time, host, process[pid], message  (no year)
 # apache:   host, ident, user, [time], "request", status, bytes,
 #           "referrer", "user-agent"   (bytes/referrer can be "-")
 # json-ish: a JSON object per line; some lines are truncated/malformed
@@ -98,11 +114,62 @@ def parse_logback(lines: Iterable[str]) -> ParseOutcome:
     return _outcome(records, rejects, total)
 
 
-def parse_syslog(lines: Iterable[str], *, year: int) -> ParseOutcome:
+def _syslog_timestamp(match: re.Match[str], year: int, now: datetime | None) -> str:
+    month = _MONTHS[match["month"]]
+    day = int(match["day"])
+    hour, minute, second = (int(part) for part in match["time"].split(":"))
+    stamp = datetime(year, month, day, hour, minute, second)
+    if now is not None and stamp > now + _FUTURE_TOLERANCE:
+        # A Dec 31 line read on Jan 1 cannot be from the future.
+        stamp = datetime(year - 1, month, day, hour, minute, second)
+    return stamp.isoformat()
+
+
+def parse_syslog(
+    lines: Iterable[str], *, year: int, now: datetime | None = None
+) -> ParseOutcome:
     """Parse syslog-style lines. Syslog carries no year: `year` is
     supplied by the caller (the CLI passes the current year). Spacing
-    varies (single-digit days are space-padded)."""
-    raise NotImplementedError("Week 1: implement the syslog parser")
+    varies (single-digit days are space-padded).
+
+    Classic syslog has no severity, so every record's level is UNKNOWN.
+    If `now` is given, a line dated more than a day after `now` is
+    placed in the previous year, which fixes Dec 31 lines read on Jan 1.
+    Lines that do not match, or carry an impossible date, are Rejects.
+    """
+    records: list[LogRecord] = []
+    rejects: list[Reject] = []
+    total = 0
+
+    for total, raw in enumerate(lines, start=1):
+        line = raw.rstrip("\r\n")
+        match = SYSLOG_PATTERN.match(line)
+        if match is None:
+            rejects.append(Reject(total, line, "Not a syslog entry"))
+            continue
+
+        try:
+            timestamp = _syslog_timestamp(match, year, now)
+        except ValueError:
+            rejects.append(Reject(total, line, "Invalid syslog timestamp"))
+            continue
+
+        pid = match["pid"]
+        records.append(
+            LogRecord(
+                timestamp=timestamp,
+                level="UNKNOWN",
+                source=f"{match['host']}/{match['process']}",
+                message=match["message"],
+                extra={
+                    "host": match["host"],
+                    "process": match["process"],
+                    "pid": int(pid) if pid else None,
+                },
+            )
+        )
+
+    return _outcome(records, rejects, total)
 
 
 def parse_apache(lines: Iterable[str]) -> ParseOutcome:

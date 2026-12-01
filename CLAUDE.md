@@ -32,7 +32,10 @@ implementation; making them pass is Weekend 1.
 
 - Weekend 1: Asked Copilot to implement the logback parser and add tests
   for MDC IDs and invalid timestamps. Human review is pending.
-- Week 1 evenings:
+- Week 1 evenings: Asked Copilot to implement the syslog parser, the
+  17-line sample, and the tests. Source is `host/process`, level is
+  `UNKNOWN`, and the Dec/Jan year boundary is handled with an optional
+  `now`. Human review is pending.
 - Weekend 2:
 
 ## Where the model got things wrong
