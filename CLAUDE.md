@@ -36,6 +36,8 @@ implementation; making them pass is Weekend 1.
   17-line sample, and the tests. Source is `host/process`, level is
   `UNKNOWN`, and the Dec/Jan year boundary is handled with an optional
   `now`. Human review is pending.
+- Week 1 Apache: Asked Copilot to implement the combined-format parser,
+  expand the sample, and add parser and CLI tests. Human review is pending.
 - Weekend 2:
 
 ## Where the model got things wrong
