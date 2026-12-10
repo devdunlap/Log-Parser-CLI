@@ -37,7 +37,7 @@ logparse parse samples/app.log --format logback --out parsed.jsonl --rejects rej
 | --- | --- | --- |
 | Logback/Java | `--format logback` | supported |
 | Syslog | `--format syslog` | supported |
-| Apache access | `--format apache` | not yet |
+| Apache access | `--format apache` | supported |
 | JSON-ish | `--format json` | not yet |
 
 One example per format:
@@ -79,7 +79,7 @@ and where the model got things wrong are documented in
 
 ## Status
 
-The logback and syslog parsers are implemented.
+The logback, syslog, and Apache parsers are implemented.
 
 Logback accepts optional MDC bracket groups
 between the thread and logger, between the logger and `-`, or immediately
@@ -92,6 +92,11 @@ is optional, and single-digit days are space-padded (`Nov  3`). Records use
 absent) in `extra`. Lines that do not match are written to the rejects file
 and counted, never dropped.
 
-Apache (week 1 evenings) and JSON-ish + dedupe (Weekend 2)
-remain to be implemented.
+Apache combined access logs use the client host as `source`, the request
+line as `message`, and the HTTP status class (such as `4xx`) as `level`.
+The status, byte count, referrer, and user agent are kept in `extra`;
+missing bytes and referrers are `None`. The sample contains 18 lines:
+17 parsed records and one deliberately malformed reject.
+
+JSON-ish + dedupe (Weekend 2) remain to be implemented.
 See CLAUDE.md for the build log.

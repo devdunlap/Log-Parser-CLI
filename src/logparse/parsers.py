@@ -37,6 +37,16 @@ SYSLOG_PATTERN = re.compile(
     r"(?P<message>.*)$"
 )
 
+APACHE_PATTERN = re.compile(
+    r'^(?P<host>\S+)\s+\S+\s+\S+\s+'
+    r'\[(?P<day>\d{2})/(?P<month>[A-Za-z]{3})/(?P<year>\d{4}):'
+    r'(?P<time>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\]\s+'
+    r'"(?P<request>(?:[^"\\]|\\.)*)"\s+'
+    r'(?P<status>\d{3})\s+(?P<bytes>\d+|-)\s+'
+    r'(?:"(?P<referrer>(?:[^"\\]|\\.)*)"|-)\s+'
+    r'"(?P<user_agent>(?:[^"\\]|\\.)*)"$'
+)
+
 _MONTHS = {
     name: number
     for number, name in enumerate(
@@ -48,11 +58,7 @@ _MONTHS = {
 # belong to the previous year.
 _FUTURE_TOLERANCE = timedelta(days=1)
 
-# TODO(you): compile patterns for the remaining formats.
-#
-# apache:   host, ident, user, [time], "request", status, bytes,
-#           "referrer", "user-agent"   (bytes/referrer can be "-")
-# json-ish: a JSON object per line; some lines are truncated/malformed
+# TODO(you): compile a pattern for JSON-ish lines if needed.
 
 
 def _outcome(
@@ -176,7 +182,52 @@ def parse_apache(lines: Iterable[str]) -> ParseOutcome:
     """Parse Apache combined access-log lines. Missing bytes or
     referrer appear as "-" and must be kept as None, not crash.
     Quoted fields (request, user-agent) can contain spaces."""
-    raise NotImplementedError("Week 1: implement the apache parser")
+    records: list[LogRecord] = []
+    rejects: list[Reject] = []
+    total = 0
+
+    for total, raw in enumerate(lines, start=1):
+        line = raw.rstrip("\r\n")
+        match = APACHE_PATTERN.match(line)
+        if match is None:
+            rejects.append(Reject(total, line, "Not an Apache combined entry"))
+            continue
+
+        try:
+            month = _MONTHS[match["month"]]
+            timestamp = datetime.strptime(
+                f"{match['day']}/{month:02d}/{match['year']}:"
+                f"{match['time']} {match['zone']}",
+                "%d/%m/%Y:%H:%M:%S %z",
+            ).isoformat()
+        except (KeyError, ValueError):
+            rejects.append(Reject(total, line, "Invalid Apache timestamp"))
+            continue
+
+        try:
+            size = None if match["bytes"] == "-" else int(match["bytes"])
+        except ValueError:
+            rejects.append(Reject(total, line, "Invalid Apache byte count"))
+            continue
+
+        status = int(match["status"])
+        referrer = match["referrer"]
+        records.append(
+            LogRecord(
+                timestamp=timestamp,
+                level=f"{status // 100}xx",
+                source=match["host"],
+                message=match["request"],
+                extra={
+                    "status": status,
+                    "bytes": size,
+                    "referrer": None if referrer in (None, "-") else referrer,
+                    "user_agent": match["user_agent"],
+                },
+            )
+        )
+
+    return _outcome(records, rejects, total)
 
 
 def parse_json_lines(lines: Iterable[str]) -> ParseOutcome:

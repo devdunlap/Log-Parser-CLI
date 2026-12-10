@@ -1,5 +1,6 @@
 """End-to-end CLI tests."""
 
+import csv
 import json
 
 import pytest
@@ -42,3 +43,25 @@ def test_parse_logback_sample_end_to_end(tmp_path):
     assert rc == 0
     lines = out.read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) >= 5  # the sample's real entries, stack trace attached
+
+
+def test_parse_apache_sample_end_to_end(tmp_path, capsys):
+    out = tmp_path / "parsed.csv"
+    rejects = tmp_path / "rejects.txt"
+    rc = main(
+        [
+            "parse", "samples/access.log", "--format", "apache",
+            "--out", str(out), "--rejects", str(rejects),
+        ]
+    )
+    assert rc == 0
+    assert "lines in: 18  parsed: 17  rejected: 1" in capsys.readouterr().out
+    with out.open(encoding="utf-8", newline="") as fh:
+        records = list(csv.DictReader(fh))
+    assert len(records) == 17
+    assert any(r["status"] == "404" for r in records)
+    assert any(r["status"] == "500" for r in records)
+    missing = next(r for r in records if r["bytes"] == "" and r["referrer"] == "")
+    assert missing["user_agent"]
+    (reject_line,) = rejects.read_text(encoding="utf-8").splitlines()
+    assert reject_line.startswith("line 18:")

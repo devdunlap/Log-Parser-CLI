@@ -6,6 +6,7 @@ The other formats' edge cases are named and skipped until their turn.
 """
 
 from datetime import datetime
+import sys
 
 import pytest
 
@@ -201,7 +202,6 @@ def test_syslog_december_line_read_in_january_gets_previous_year():
     assert after.timestamp == "2027-01-01T00:00:01"
 
 
-@pytest.mark.skip(reason="Week 1: apache parser (edge cases: '-' bytes/referrer, quoted UA with spaces)")
 def test_apache_parses_combined_line_with_missing_fields():
     line = (
         '203.0.113.42 - - [21/Nov/2026:14:02:11 -0600] '
@@ -209,8 +209,85 @@ def test_apache_parses_combined_line_with_missing_fields():
     )
     outcome = parse_apache([line])
     (record,) = outcome.records
+    assert record.timestamp == "2026-11-21T14:02:11-06:00"
+    assert record.level == "2xx"
+    assert record.source == "203.0.113.42"
+    assert record.message == "GET /api/orders HTTP/1.1"
     assert record.extra["status"] == 200
     assert record.extra["bytes"] is None
+    assert record.extra["referrer"] is None
+    assert record.extra["user_agent"] == "Mozilla/5.0 (X11; Linux x86_64)"
+
+
+@pytest.mark.parametrize(
+    ("status", "level"),
+    [(200, "2xx"), (304, "3xx"), (404, "4xx"), (500, "5xx")],
+)
+def test_apache_parses_status_bytes_and_quoted_referrer(status, level):
+    line = (
+        '127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] '
+        f'"GET /apache_pb.gif HTTP/1.0" {status} 2326 '
+        '"http://www.example.com/start.html" "Mozilla/4.08"'
+    )
+    (record,) = parse_apache([line]).records
+    assert record.timestamp == "2000-10-10T13:55:36-07:00"
+    assert record.level == level
+    assert record.source == "127.0.0.1"
+    assert record.message == "GET /apache_pb.gif HTTP/1.0"
+    assert record.extra == {
+        "status": status,
+        "bytes": 2326,
+        "referrer": "http://www.example.com/start.html",
+        "user_agent": "Mozilla/4.08",
+    }
+
+
+def test_apache_accepts_quoted_missing_referrer_and_escaped_quotes():
+    line = (
+        '192.0.2.1 - - [29/Feb/2024:23:59:59 +0530] '
+        r'"GET / HTTP/1.1" 404 0 "-" "Agent \"quoted\" name"'
+    )
+    (record,) = parse_apache(iter([line + "\n"])).records
+    assert record.timestamp == "2024-02-29T23:59:59+05:30"
+    assert record.extra["bytes"] == 0
+    assert record.extra["referrer"] is None
+    assert record.extra["user_agent"] == r'Agent \"quoted\" name'
+
+
+@pytest.mark.parametrize(
+    "timestamp",
+    [
+        "30/Feb/2026:14:02:11 -0600",
+        "21/Xyz/2026:14:02:11 -0600",
+        "21/Nov/2026:14:02:11 +2460",
+    ],
+)
+def test_apache_rejects_bad_lines_and_invalid_timestamps(timestamp):
+    valid = (
+        '203.0.113.42 - - [21/Nov/2026:14:02:11 -0600] '
+        '"GET / HTTP/1.1" 200 1 "-" "agent"'
+    )
+    invalid = valid.replace("21/Nov/2026:14:02:11 -0600", timestamp)
+    outcome = parse_apache([valid, "not an access log", invalid, valid])
+    assert outcome.total_lines == 4
+    assert len(outcome.records) == 2
+    assert [reject.line_number for reject in outcome.rejects] == [2, 3]
+    assert outcome.rejects[0].raw == "not an access log"
+    assert outcome.rejects[1].raw == invalid
+    assert all(reject.reason for reject in outcome.rejects)
+
+
+def test_apache_rejects_byte_count_exceeding_integer_limit():
+    limit = sys.get_int_max_str_digits()
+    if limit == 0:
+        pytest.skip("Integer string conversion limit is disabled")
+    line = (
+        '203.0.113.42 - - [21/Nov/2026:14:02:11 -0600] '
+        f'"GET / HTTP/1.1" 200 {"9" * (limit + 1)} "-" "agent"'
+    )
+    outcome = parse_apache([line])
+    assert outcome.records == []
+    assert outcome.rejects[0].reason == "Invalid Apache byte count"
 
 
 @pytest.mark.skip(reason="Weekend 2: JSON-lines parser (edge case: truncated line to rejects, with reason)")
