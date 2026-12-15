@@ -112,7 +112,6 @@ def test_dedupe_command_reports_duplicates_and_writes_kept_jsonl(tmp_path, capsy
     assert kept[1]["timestamp"] == "2026-12-15T09:05:00.000"
 
 
-@pytest.mark.skip(reason="Weekend 2: JSON-lines parser end-to-end")
 def test_json_lines_sample_then_dedupe_end_to_end(tmp_path, capsys):
     parsed = tmp_path / "parsed.jsonl"
     rejects = tmp_path / "rejects.txt"
@@ -135,8 +134,10 @@ def test_json_lines_sample_then_dedupe_end_to_end(tmp_path, capsys):
 
     rc = main(["dedupe", str(parsed), "--out", str(clean)])
     assert rc == 0
-    assert "records in: 4  kept: 3  duplicates: 1" in capsys.readouterr().out
-    assert "x1  gift card balance lookup failed" in capsys.readouterr().out
+    assert capsys.readouterr().out == (
+        "records in: 4  kept: 3  duplicates: 1\n"
+        "  x1  gift card balance lookup failed\n"
+    )
 
     records = [
         json.loads(line)

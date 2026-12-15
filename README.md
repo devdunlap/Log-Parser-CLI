@@ -38,7 +38,7 @@ logparse parse samples/app.log --format logback --out parsed.jsonl --rejects rej
 | Logback/Java | `--format logback` | supported |
 | Syslog | `--format syslog` | supported |
 | Apache access | `--format apache` | supported |
-| JSON-ish | `--format json` | not yet |
+| JSON lines | `--format json` | supported |
 
 One example per format:
 
@@ -46,7 +46,8 @@ One example per format:
 logparse parse samples/app.log       --format logback --out parsed.jsonl
 logparse parse samples/syslog.log    --format syslog  --out parsed.jsonl
 logparse parse samples/access.log    --format apache  --out parsed.csv
-logparse parse samples/malformed.log --format json    --out parsed.jsonl --rejects rejects.txt
+logparse parse samples/json_lines.log --format json   --out parsed.jsonl --rejects rejects.txt
+logparse dedupe parsed.jsonl --out clean.jsonl
 ```
 
 ## Design decisions
@@ -93,7 +94,7 @@ and where the model got things wrong are documented in
 
 ## Status
 
-The logback, syslog, and Apache parsers are implemented.
+The logback, syslog, Apache, and JSON-lines parsers are implemented.
 
 Logback accepts optional MDC bracket groups
 between the thread and logger, between the logger and `-`, or immediately
@@ -112,7 +113,11 @@ The status, byte count, referrer, and user agent are kept in `extra`;
 missing bytes and referrers are `None`. The sample contains 18 lines:
 17 parsed records and one deliberately malformed reject.
 
+JSON lines require string `timestamp`, `level`, `source`, and `message`
+fields; timestamps must be ISO 8601. Other fields are retained in `extra`.
+Malformed lines and records with missing or invalid fields are rejected.
+
 Dedupe keeps the first record for each `(timestamp, level, message)` key,
 ignoring `source`, and reports removed copies grouped by message. The
-JSON-lines parser remains to be implemented.
+09:05 entry in the JSON-lines sample remains because its timestamp differs.
 See CLAUDE.md for the build log.

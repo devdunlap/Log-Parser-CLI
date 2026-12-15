@@ -1,9 +1,4 @@
-"""Parser tests.
-
-The logback tests are written as executable specs for Weekend 1: they
-fail until parse_logback is implemented, and they define "done" for it.
-The other formats' edge cases are named and skipped until their turn.
-"""
+"""Parser tests."""
 
 from datetime import datetime
 import sys
@@ -290,14 +285,55 @@ def test_apache_rejects_byte_count_exceeding_integer_limit():
     assert outcome.rejects[0].reason == "Invalid Apache byte count"
 
 
-@pytest.mark.skip(reason="Weekend 2: JSON-lines parser (edge case: truncated line to rejects, with reason)")
-def test_json_lines_malformed_goes_to_rejects():
+def test_json_lines_parses_record_and_rejects_truncated_line():
     lines = [
         '{"timestamp": "2026-11-21T14:02:11Z", "level": "INFO", '
         '"source": "billing", "message": "Invoice 5521 generated"}',
         '{"timestamp": "2026-11-21T14:04:55Z", "level": "ERROR", "sou',
     ]
     outcome = parse_json_lines(lines)
-    assert len(outcome.records) == 1
+    assert outcome.total_lines == 2
+    (record,) = outcome.records
+    assert (record.timestamp, record.level, record.source, record.message) == (
+        "2026-11-21T14:02:11Z", "INFO", "billing", "Invoice 5521 generated"
+    )
+    (reject,) = outcome.rejects
+    assert reject.line_number == 2
+    assert reject.raw == lines[1]
+    assert reject.reason
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"level": "ERROR", "message": "missing timestamp and source"}',
+        '{"timestamp": "2026-11-21T14:02:11Z", "source": "billing", "message": "no level"}',
+        '{"timestamp": "2026-11-21T14:02:11Z", "level": "INFO", "source": "billing"}',
+        '{"timestamp": null, "level": "INFO", "source": "billing", "message": "bad timestamp"}',
+        '{"timestamp": "invalid", "level": "INFO", "source": "billing", "message": "bad timestamp"}',
+        '{"timestamp": "2026-11-21T14:02:11Z", "level": "INFO", "source": "", "message": "bad source"}',
+        '{"timestamp": "2026-11-21T14:02:11Z", "level": "INFO", "source": "billing", "message": []}',
+        '{"timestamp": "2026-11-21T14:02:11Z", "level": "INFO", "source": "billing", "message": "bad", "value": NaN}',
+        "[]",
+        "",
+    ],
+)
+def test_json_lines_rejects_invalid_records(line):
+    outcome = parse_json_lines([line])
+    assert outcome.total_lines == 1
+    assert outcome.records == []
     assert len(outcome.rejects) == 1
+    assert outcome.rejects[0].raw == line
     assert outcome.rejects[0].reason
+
+
+def test_json_lines_keeps_additional_fields_and_empty_message():
+    line = (
+        '{"timestamp": "2026-11-21 14:02:11", "level": "INFO", '
+        '"source": "billing", "message": "", "request_id": "abc"}'
+    )
+    (record,) = parse_json_lines(iter([line + "\n"])).records
+    assert record.timestamp == "2026-11-21T14:02:11"
+    assert record.message == ""
+    assert record.extra == {"request_id": "abc"}
+    assert parse_json_lines([]).total_lines == 0

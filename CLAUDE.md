@@ -38,7 +38,9 @@ implementation; making them pass is Weekend 1.
   `now`. Human review is pending.
 - Week 1 Apache: Asked Copilot to implement the combined-format parser,
   expand the sample, and add parser and CLI tests. Human review is pending.
-- Weekend 2:
+- Weekend 2: Asked Copilot to implement the JSON-lines parser, add
+  parser and end-to-end dedupe tests, and update the README. Human review
+  is pending.
 
 ## Where the model got things wrong
 

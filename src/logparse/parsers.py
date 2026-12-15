@@ -8,9 +8,9 @@ Conventions (from the spec):
   lines are appended to that entry's message, not parsed as new entries.
 - Timestamps are normalized to ISO 8601 in the record.
 
-The remaining parser stubs have their contracts written out below.
 """
 
+import json
 import re
 from collections.abc import Iterable
 from datetime import datetime, timedelta
@@ -57,9 +57,6 @@ _MONTHS = {
 # Clock-skew tolerance before a "future" syslog timestamp is assumed to
 # belong to the previous year.
 _FUTURE_TOLERANCE = timedelta(days=1)
-
-# TODO(you): compile a pattern for JSON-ish lines if needed.
-
 
 def _outcome(
     records: list[LogRecord], rejects: list[Reject], total: int
@@ -231,10 +228,56 @@ def parse_apache(lines: Iterable[str]) -> ParseOutcome:
 
 
 def parse_json_lines(lines: Iterable[str]) -> ParseOutcome:
-    """Parse JSON-ish lines: one JSON object per line, some of them
-    truncated or malformed. Well-formed lines become records using the
-    shared shape; malformed lines become Rejects with the reason."""
-    raise NotImplementedError("Weekend 2: implement the JSON-lines parser")
+    """Parse one JSON object per line, rejecting malformed or invalid records."""
+    records: list[LogRecord] = []
+    rejects: list[Reject] = []
+    total = 0
+    fields = ("timestamp", "level", "source", "message")
+
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"Invalid JSON constant: {value}")
+
+    for total, raw in enumerate(lines, start=1):
+        line = raw.rstrip("\r\n")
+        try:
+            data = json.loads(line, parse_constant=reject_constant)
+        except (ValueError, RecursionError) as exc:
+            rejects.append(Reject(total, line, f"Invalid JSON: {exc}"))
+            continue
+
+        if not isinstance(data, dict):
+            rejects.append(Reject(total, line, "Expected a JSON object"))
+            continue
+
+        invalid = [
+            field for field in fields
+            if not isinstance(data.get(field), str)
+            or (field != "message" and not data[field].strip())
+        ]
+        if invalid:
+            rejects.append(
+                Reject(total, line, f"Missing or invalid fields: {', '.join(invalid)}")
+            )
+            continue
+
+        timestamp = data["timestamp"]
+        try:
+            datetime.fromisoformat(timestamp)
+        except ValueError:
+            rejects.append(Reject(total, line, "Invalid JSON timestamp"))
+            continue
+
+        records.append(
+            LogRecord(
+                timestamp=timestamp.replace(" ", "T", 1),
+                level=data["level"],
+                source=data["source"],
+                message=data["message"],
+                extra={key: value for key, value in data.items() if key not in fields},
+            )
+        )
+
+    return _outcome(records, rejects, total)
 
 
 PARSERS = {
