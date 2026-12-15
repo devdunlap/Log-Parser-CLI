@@ -52,10 +52,24 @@ logparse parse samples/malformed.log --format json    --out parsed.jsonl --rejec
 ## Design decisions
 
 <!-- Fill in as you build; short paragraphs, your reasoning, not a diary. -->
-- Why one shared record shape for every format:
+- Why one shared record shape for every format: downstream writers,
+  dedupe, and the later database load can consume every format without
+  branching on its source.
 - Why the regexes are compiled once, with named groups:
-- Why rejects are a file with reasons instead of stderr noise:
-- Why dedupe is a separate command, not a parse flag:
+- Why rejects are a file with reasons instead of stderr noise: malformed
+  input is useful diagnostic data, so it is preserved for inspection and
+  counted rather than silently discarded. The duplicate report likewise
+  makes removals visible as output instead of hiding them in stderr.
+- Why dedupe is a separate command, not a parse flag: parsing should
+  preserve every valid occurrence; duplicate removal is a visible,
+  optional downstream step.
+- Why dedupe keys on `(timestamp, level, message)`, not `source`: duplicate
+  events can be emitted by multiple appenders with different sources.
+  `by_message` counts removed copies, not all occurrences.
+
+Weekend 2's JSON-lines sample is `samples/json_lines.log`: line 5 is
+truncated and line 6 is missing required fields. The expected result is 6
+input lines, 4 parsed, 2 rejected, then 3 kept and 1 duplicate removed.
 
 ## How this was built
 
