@@ -14,8 +14,11 @@ Contract:
 - Nothing is silently dropped: the report is part of the output.
 """
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from .output import write_jsonl
 from .records import LogRecord
 
 
@@ -29,10 +32,53 @@ class DedupeReport:
 
 def dedupe_records(records: list[LogRecord]) -> tuple[list[LogRecord], DedupeReport]:
     """Split records into (kept, report). See module docstring."""
-    raise NotImplementedError("Weekend 2: implement dedupe")
+    seen: set[tuple[str | None, str, str]] = set()
+    kept: list[LogRecord] = []
+    by_message: dict[str, int] = {}
+
+    for record in records:
+        key = (record.timestamp, record.level, record.message)
+        if key in seen:
+            by_message[record.message] = by_message.get(record.message, 0) + 1
+            continue
+        seen.add(key)
+        kept.append(record)
+
+    return kept, DedupeReport(
+        total_in=len(records),
+        kept=len(kept),
+        duplicates=len(records) - len(kept),
+        by_message=by_message,
+    )
 
 
 def dedupe_file(in_path: str, out_path: str) -> DedupeReport:
     """Read JSONL records from in_path, write the kept records to
     out_path, and return the report for the CLI to print."""
-    raise NotImplementedError("Weekend 2: implement dedupe_file")
+    records: list[LogRecord] = []
+    input_path = Path(in_path)
+
+    with input_path.open(encoding="utf-8") as file:
+        for line_number, line in enumerate(file, start=1):
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Invalid JSON on line {line_number} in {input_path}: {exc.msg}"
+                ) from exc
+
+            if not isinstance(data, dict):
+                raise ValueError(
+                    f"Expected a JSON object on line {line_number} in {input_path}"
+                )
+
+            try:
+                records.append(LogRecord(**data))
+            except TypeError as exc:
+                raise ValueError(
+                    f"Invalid log record on line {line_number} in {input_path}: {exc}"
+                ) from exc
+
+    kept, report = dedupe_records(records)
+    write_jsonl(kept, out_path)
+    return report

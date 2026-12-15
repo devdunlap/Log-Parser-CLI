@@ -112,5 +112,7 @@ The status, byte count, referrer, and user agent are kept in `extra`;
 missing bytes and referrers are `None`. The sample contains 18 lines:
 17 parsed records and one deliberately malformed reject.
 
-JSON-ish + dedupe (Weekend 2) remain to be implemented.
+Dedupe keeps the first record for each `(timestamp, level, message)` key,
+ignoring `source`, and reports removed copies grouped by message. The
+JSON-lines parser remains to be implemented.
 See CLAUDE.md for the build log.

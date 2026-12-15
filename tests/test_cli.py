@@ -67,7 +67,52 @@ def test_parse_apache_sample_end_to_end(tmp_path, capsys):
     assert reject_line.startswith("line 18:")
 
 
-@pytest.mark.skip(reason="Weekend 2: JSON-lines parser and dedupe end-to-end")
+def test_dedupe_command_reports_duplicates_and_writes_kept_jsonl(tmp_path, capsys):
+    source = tmp_path / "parsed.jsonl"
+    clean = tmp_path / "clean.jsonl"
+    timestamp = "2026-12-15T09:02:11.403"
+    records = [
+        {
+            "timestamp": timestamp,
+            "level": "ERROR",
+            "source": "com.example.App",
+            "message": "gift card balance lookup failed",
+            "extra": {},
+        },
+        {
+            "timestamp": timestamp,
+            "level": "ERROR",
+            "source": "com.example.OtherAppender",
+            "message": "gift card balance lookup failed",
+            "extra": {},
+        },
+        {
+            "timestamp": "2026-12-15T09:05:00.000",
+            "level": "ERROR",
+            "source": "com.example.App",
+            "message": "gift card balance lookup failed",
+            "extra": {},
+        },
+    ]
+    source.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+
+    rc = main(["dedupe", str(source), "--out", str(clean)])
+
+    assert rc == 0
+    assert capsys.readouterr().out == (
+        "records in: 3  kept: 2  duplicates: 1\n"
+        "  x1  gift card balance lookup failed\n"
+    )
+    kept = [json.loads(line) for line in clean.read_text(encoding="utf-8").splitlines()]
+    assert len(kept) == 2
+    assert kept[0]["timestamp"] == timestamp
+    assert kept[1]["timestamp"] == "2026-12-15T09:05:00.000"
+
+
+@pytest.mark.skip(reason="Weekend 2: JSON-lines parser end-to-end")
 def test_json_lines_sample_then_dedupe_end_to_end(tmp_path, capsys):
     parsed = tmp_path / "parsed.jsonl"
     rejects = tmp_path / "rejects.txt"
