@@ -65,3 +65,43 @@ def test_parse_apache_sample_end_to_end(tmp_path, capsys):
     assert missing["user_agent"]
     (reject_line,) = rejects.read_text(encoding="utf-8").splitlines()
     assert reject_line.startswith("line 18:")
+
+
+@pytest.mark.skip(reason="Weekend 2: JSON-lines parser and dedupe end-to-end")
+def test_json_lines_sample_then_dedupe_end_to_end(tmp_path, capsys):
+    parsed = tmp_path / "parsed.jsonl"
+    rejects = tmp_path / "rejects.txt"
+    clean = tmp_path / "clean.jsonl"
+
+    rc = main(
+        [
+            "parse", "samples/json_lines.log", "--format", "json",
+            "--out", str(parsed), "--rejects", str(rejects),
+        ]
+    )
+    assert rc == 0
+    assert "lines in: 6  parsed: 4  rejected: 2" in capsys.readouterr().out
+    assert len(parsed.read_text(encoding="utf-8").splitlines()) == 4
+    reject_lines = rejects.read_text(encoding="utf-8").splitlines()
+    assert len(reject_lines) == 2
+    assert reject_lines[0].startswith("line 5:")
+    assert reject_lines[1].startswith("line 6:")
+    assert all("\t" in line for line in reject_lines)
+
+    rc = main(["dedupe", str(parsed), "--out", str(clean)])
+    assert rc == 0
+    assert "records in: 4  kept: 3  duplicates: 1" in capsys.readouterr().out
+    assert "x1  gift card balance lookup failed" in capsys.readouterr().out
+
+    records = [
+        json.loads(line)
+        for line in clean.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(records) == 3
+    assert sum(
+        record["message"] == "gift card balance lookup failed"
+        for record in records
+    ) == 2
+    assert any(
+        record["timestamp"] == "2026-12-15T09:05:00.000" for record in records
+    )

@@ -1,0 +1,6 @@
+{"timestamp": "2026-12-15T09:02:11.403", "level": "ERROR", "source": "com.example.App", "message": "gift card balance lookup failed"}
+{"timestamp": "2026-12-15T09:02:11.403", "level": "ERROR", "source": "com.example.App", "message": "gift card balance lookup failed"}
+{"timestamp": "2026-12-15T09:05:00.000", "level": "ERROR", "source": "com.example.App", "message": "gift card balance lookup failed"}
+{"timestamp": "2026-12-15T09:06:41.120", "level": "INFO", "source": "com.example.App", "message": "retry succeeded"}
+{"timestamp": "2026-12-15T09:07:03.88", "level": "WARN", "source": "com.example.App", "message": "slow query 812ms"
+{"level": "ERROR", "message": "missing timestamp and source"}
